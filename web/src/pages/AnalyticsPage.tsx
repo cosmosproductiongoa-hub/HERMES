@@ -658,8 +658,18 @@ function SkillActivityPanel({ days }: { days: number }) {
   if (loading && !data) return <Spinner className="mx-auto my-8 text-primary" />;
   if (!data) return null;
 
+  const [skillFilter, setSkillFilter] = useState<string>("all");
+
   const { summary, skills } = data;
-  const { pageItems, start, end, totalPages } = paginate(skills);
+
+  const filteredSkills = useMemo(() => {
+    if (skillFilter === "all") return skills;
+    if (skillFilter === "enabled") return skills.filter((s: any) => s.enabled);
+    if (skillFilter === "disabled") return skills.filter((s: any) => !s.enabled);
+    return skills.filter((s: any) => s.status === skillFilter);
+  }, [skills, skillFilter]);
+
+  const { pageItems, start, end, totalPages } = paginate(filteredSkills);
 
   return (
     <CollapsibleCard
@@ -693,18 +703,36 @@ function SkillActivityPanel({ days }: { days: number }) {
         </div>
       }
     >
-      {/* Summary pills */}
+      {/* Filter pills — clickable to filter skill list */}
       <div className="flex flex-wrap gap-2 mb-4">
+        <button
+          onClick={() => setSkillFilter("all")}
+          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium border transition-all cursor-pointer ${
+            skillFilter === "all"
+              ? "border-primary bg-primary/10 text-primary"
+              : "border-transparent bg-muted/50 text-muted-foreground hover:border-border"
+          }`}
+        >
+          All {summary.total_skills}
+        </button>
         {[
-          { label: t.analytics.skillActive, count: summary.active_count, color: "bg-[var(--color-success)]/15 text-[var(--color-success)]" },
-          { label: t.analytics.skillIdle, count: summary.idle_count, color: "bg-[var(--color-warning)]/15 text-[var(--color-warning)]" },
-          { label: t.analytics.skillNeverUsed, count: summary.never_used_count, color: "bg-muted text-muted-foreground" },
-          { label: t.analytics.skillEnabled, count: summary.enabled_count, color: "bg-primary/15 text-primary" },
-          { label: "Disabled", count: summary.disabled_count, color: "bg-[var(--color-destructive)]/15 text-[var(--color-destructive)]" },
+          { key: "active", label: t.analytics.skillActive, count: summary.active_count, color: "bg-[var(--color-success)]/15 text-[var(--color-success)] border-[var(--color-success)]/30" },
+          { key: "idle", label: t.analytics.skillIdle, count: summary.idle_count, color: "bg-[var(--color-warning)]/15 text-[var(--color-warning)] border-[var(--color-warning)]/30" },
+          { key: "never_used", label: t.analytics.skillNeverUsed, count: summary.never_used_count, color: "bg-muted text-muted-foreground border-border" },
+          { key: "enabled", label: t.analytics.skillEnabled, count: summary.enabled_count, color: "bg-[var(--color-success)]/10 text-[var(--color-success)] border-[var(--color-success)]/20" },
+          { key: "disabled", label: "Disabled", count: summary.disabled_count, color: "bg-[var(--color-destructive)]/10 text-[var(--color-destructive)] border-[var(--color-destructive)]/20" },
         ].map((pill) => (
-          <span key={pill.label} className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ${pill.color}`}>
+          <button
+            key={pill.key}
+            onClick={() => setSkillFilter(skillFilter === pill.key ? "all" : pill.key)}
+            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium border transition-all cursor-pointer ${
+              skillFilter === pill.key
+                ? `${pill.color} ring-1 ring-current/20`
+                : `border-transparent bg-muted/50 text-muted-foreground hover:border-border`
+            }`}
+          >
             {pill.count} {pill.label}
-          </span>
+          </button>
         ))}
       </div>
 
@@ -729,13 +757,18 @@ function SkillActivityPanel({ days }: { days: number }) {
                   <button
                     onClick={() => handleToggle(s.name, !s.enabled)}
                     disabled={toggling === s.name}
-                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-all duration-200 ${
                       s.enabled
-                        ? "bg-primary"
-                        : "bg-muted-foreground/30"
+                        ? "bg-[var(--color-success)]"
+                        : "bg-[var(--color-muted-foreground)]/20"
                     } ${toggling === s.name ? "opacity-50" : ""}`}
+                    title={s.enabled ? "Click to disable" : "Click to enable"}
                   >
-                    <span className={`inline-block h-3.5 w-3.5 rounded-full bg-card-foreground shadow-sm transition-transform ${s.enabled ? "translate-x-4.5" : "translate-x-0.5"}`} />
+                    <span className={`inline-block h-3.5 w-3.5 rounded-full shadow-sm transition-transform duration-200 ${
+                      s.enabled
+                        ? "translate-x-[18px] bg-white"
+                        : "translate-x-[2px] bg-[var(--color-muted-foreground)]"
+                    }`} />
                   </button>
                 </td>
                 <td className="py-2 pr-2">
@@ -754,7 +787,7 @@ function SkillActivityPanel({ days }: { days: number }) {
         </table>
       </div>
       <PaginationBar
-        total={skills.length}
+        total={filteredSkills.length}
         start={start}
         end={end}
         totalPages={totalPages}
