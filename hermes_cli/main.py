@@ -8399,6 +8399,7 @@ def _applescript_escape(s: str) -> str:
 
 _BROWSER_NAME_MAP: dict[str, str] = {
     "safari": "Safari",
+    "macosx": "Safari",  # webbrowser.get().name on macOS
     "googlechrome": "Google Chrome",
     "chrome": "Google Chrome",
     "firefox": "Firefox",
@@ -8434,6 +8435,7 @@ tell application "{app}"
         repeat with i from 1 to tabCount
             set tabUrl to URL of tab i of w
             if tabUrl starts with "{url}" then
+                set URL of tab i of w to "{url}"
                 set active tab index of w to i
                 set index of w to 1
                 set found to true
