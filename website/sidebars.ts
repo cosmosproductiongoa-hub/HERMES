@@ -96,6 +96,7 @@ const sidebars: SidebarsConfig = {
           label: 'Advanced',
           items: [
             'user-guide/features/rl-training',
+            'user-guide/features/mixture-of-agents',
             'user-guide/features/spotify',
           ],
         },
@@ -237,6 +238,7 @@ const sidebars: SidebarsConfig = {
         'reference/environment-variables',
         'reference/tools-reference',
         'reference/toolsets-reference',
+        'reference/mixture-of-agents',
         'reference/mcp-config-reference',
         'reference/model-catalog',
         'reference/skills-catalog',
