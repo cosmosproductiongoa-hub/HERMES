@@ -1,8 +1,40 @@
+import { PassThrough } from 'stream'
+
+import { renderSync } from '@hermes/ink'
+import React from 'react'
 import { describe, expect, it } from 'vitest'
 
-import { AUDIO_DIRECTIVE_RE, INLINE_RE, MEDIA_LINE_RE, stripInlineMarkup } from '../components/markdown.js'
+import { AUDIO_DIRECTIVE_RE, INLINE_RE, Md, MEDIA_LINE_RE, stripInlineMarkup } from '../components/markdown.js'
+import { stripAnsi } from '../lib/text.js'
+import { DEFAULT_THEME } from '../theme.js'
 
 const matches = (text: string) => [...text.matchAll(INLINE_RE)].map(m => m[0])
+
+const renderPlainMarkdown = (text: string) => {
+  const stdout = new PassThrough()
+  const stdin = new PassThrough()
+  const stderr = new PassThrough()
+  let output = ''
+
+  Object.assign(stdout, { columns: 100, isTTY: false, rows: 24 })
+  Object.assign(stdin, { isTTY: false })
+  Object.assign(stderr, { isTTY: false })
+  stdout.on('data', chunk => {
+    output += chunk.toString()
+  })
+
+  const instance = renderSync(React.createElement(Md, { t: DEFAULT_THEME, text }), {
+    patchConsole: false,
+    stderr: stderr as NodeJS.WriteStream,
+    stdin: stdin as NodeJS.ReadStream,
+    stdout: stdout as NodeJS.WriteStream
+  })
+
+  instance.unmount()
+  instance.cleanup()
+
+  return stripAnsi(output)
+}
 
 describe('INLINE_RE emphasis', () => {
   it('matches word-boundary italic/bold', () => {
@@ -22,6 +54,19 @@ describe('INLINE_RE emphasis', () => {
   it('still matches asterisk emphasis intraword', () => {
     expect(matches('a*b*c')).toEqual(['*b*'])
     expect(matches('a**bold**c')).toEqual(['**bold**'])
+  })
+
+  it('does not treat C pointer syntax as emphasis', () => {
+    const pointer = 'uint8_t* base = (uint8_t*)0x20000000;'
+
+    expect(matches(pointer)).toEqual([])
+    expect(stripInlineMarkup(pointer)).toBe(pointer)
+  })
+
+  it('renders C pointer syntax without stripping asterisks', () => {
+    const pointer = 'uint8_t* base = (uint8_t*)0x20000000;'
+
+    expect(renderPlainMarkdown(pointer)).toContain(pointer)
   })
 
   it('matches short alphanumeric subscript (H~2~O, CO~2~, X~n~)', () => {

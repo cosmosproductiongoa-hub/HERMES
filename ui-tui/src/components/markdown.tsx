@@ -107,7 +107,7 @@ export const INLINE_RE = new RegExp(
     `\`([^\\\`]+)\``, // 7    code
     `\\*\\*(.+?)\\*\\*`, // 8    bold *
     `(?<!\\w)__(.+?)__(?!\\w)`, // 9    bold _
-    `\\*(.+?)\\*`, // 10   italic *
+    `\\*([^\\s*](?:.*?[^\\s*])?)\\*`, // 10   italic * (no whitespace against delimiters)
     `(?<!\\w)_(.+?)_(?!\\w)`, // 11   italic _
     `==(.+?)==`, // 12   highlight
     `\\[\\^([^\\]]+)\\]`, // 13   footnote ref
@@ -160,7 +160,7 @@ export const stripInlineMarkup = (v: string) =>
     .replace(/`([^`]+)`/g, '$1')
     .replace(/\*\*(.+?)\*\*/g, '$1')
     .replace(/(?<!\w)__(.+?)__(?!\w)/g, '$1')
-    .replace(/\*(.+?)\*/g, '$1')
+    .replace(/\*([^\s*](?:.*?[^\s*])?)\*/g, '$1')
     .replace(/(?<!\w)_(.+?)_(?!\w)/g, '$1')
     .replace(/==(.+?)==/g, '$1')
     .replace(/\[\^([^\]]+)\]/g, '[$1]')
