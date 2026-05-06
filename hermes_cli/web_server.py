@@ -2654,17 +2654,19 @@ async def toggle_skill(body: SkillToggle):
 
 
 @app.get("/api/analytics/skill-activity")
-async def get_skill_activity(days: int = 30, from_date: str = "", to_date: str = ""):
+async def get_skill_activity(days: int = 30):
     """Skill activity analytics: usage stats + enabled/disabled status for all skills.
 
-    Supports both relative (days=N) and absolute (from_date/to_date ISO format)
-    time ranges. When from_date/to_date are provided, days is ignored.
+    Returns a list of skill objects with:
+      - name, description, category, enabled
+      - view_count, manage_count, total_count (from session history)
+      - last_used_at (unix timestamp)
+      - status: "active" | "idle" | "never_used"
     """
     from hermes_state import SessionDB
     from agent.insights import InsightsEngine
     from tools.skills_tool import _find_all_skills
     from hermes_cli.skills_config import get_disabled_skills
-    from datetime import datetime, timezone, timedelta
 
     config = load_config()
     disabled = get_disabled_skills(config)
@@ -2674,22 +2676,10 @@ async def get_skill_activity(days: int = 30, from_date: str = "", to_date: str =
     for s in all_skills:
         s["enabled"] = s["name"] not in disabled
 
-    # Determine cutoff: prefer absolute date range if provided
-    if from_date and to_date:
-        try:
-            dt_from = datetime.fromisoformat(from_date)
-            dt_to = datetime.fromisoformat(to_date)
-            cutoff = dt_from.timestamp()
-            # Compute effective days for status/idle calculations
-            days = max(1, int((dt_to - dt_from).total_seconds() / 86400))
-        except (ValueError, OSError):
-            cutoff = time.time() - (days * 86400)
-    else:
-        cutoff = time.time() - (days * 86400)
-
     # Build lookup from insights
     db = SessionDB()
     try:
+        cutoff = time.time() - (days * 86400)
         insights = InsightsEngine(db)
         skill_usage = insights._get_skill_usage(cutoff)
     finally:
@@ -2840,100 +2830,46 @@ async def update_config_raw(body: RawConfigUpdate):
 
 
 @app.get("/api/analytics/usage")
-async def get_usage_analytics(days: int = 30, from_date: str = "", to_date: str = ""):
+async def get_usage_analytics(days: int = 30):
     from hermes_state import SessionDB
     from agent.insights import InsightsEngine
-    from datetime import datetime
 
     db = SessionDB()
     try:
-        if from_date and to_date:
-            try:
-                dt_from = datetime.fromisoformat(from_date)
-                dt_to = datetime.fromisoformat(to_date)
-                cutoff = dt_from.timestamp()
-                cutoff_end = dt_to.timestamp()
-                days = max(1, int((dt_to - dt_from).total_seconds() / 86400))
-            except (ValueError, OSError):
-                cutoff = time.time() - (days * 86400)
-                cutoff_end = None
-        else:
-            cutoff = time.time() - (days * 86400)
-            cutoff_end = None
-
-        if cutoff_end:
-            cur = db._conn.execute("""
-                SELECT date(started_at, 'unixepoch') as day,
-                       SUM(input_tokens) as input_tokens,
-                       SUM(output_tokens) as output_tokens,
-                       SUM(cache_read_tokens) as cache_read_tokens,
-                       SUM(reasoning_tokens) as reasoning_tokens,
-                       COALESCE(SUM(estimated_cost_usd), 0) as estimated_cost,
-                       COALESCE(SUM(actual_cost_usd), 0) as actual_cost,
-                       COUNT(*) as sessions,
-                       SUM(COALESCE(api_call_count, 0)) as api_calls
-                FROM sessions WHERE started_at > ? AND started_at < ?
-                GROUP BY day ORDER BY day
-            """, (cutoff, cutoff_end))
-        else:
-            cur = db._conn.execute("""
-                SELECT date(started_at, 'unixepoch') as day,
-                       SUM(input_tokens) as input_tokens,
-                       SUM(output_tokens) as output_tokens,
-                       SUM(cache_read_tokens) as cache_read_tokens,
-                       SUM(reasoning_tokens) as reasoning_tokens,
-                       COALESCE(SUM(estimated_cost_usd), 0) as estimated_cost,
-                       COALESCE(SUM(actual_cost_usd), 0) as actual_cost,
-                       COUNT(*) as sessions,
-                       SUM(COALESCE(api_call_count, 0)) as api_calls
-                FROM sessions WHERE started_at > ?
-                GROUP BY day ORDER BY day
-            """, (cutoff,))
+        cutoff = time.time() - (days * 86400)
+        cur = db._conn.execute("""
+            SELECT date(started_at, 'unixepoch') as day,
+                   SUM(input_tokens) as input_tokens,
+                   SUM(output_tokens) as output_tokens,
+                   SUM(cache_read_tokens) as cache_read_tokens,
+                   SUM(reasoning_tokens) as reasoning_tokens,
+                   COALESCE(SUM(estimated_cost_usd), 0) as estimated_cost,
+                   COALESCE(SUM(actual_cost_usd), 0) as actual_cost,
+                   COUNT(*) as sessions,
+                   SUM(COALESCE(api_call_count, 0)) as api_calls
+            FROM sessions WHERE started_at > ?
+            GROUP BY day ORDER BY day
+        """, (cutoff,))
         daily = [dict(r) for r in cur.fetchall()]
 
-        if cutoff_end:
-            cur2 = db._conn.execute("""
-                SELECT model,
-                       SUM(input_tokens) as input_tokens,
-                       SUM(output_tokens) as output_tokens,
-                       COALESCE(SUM(estimated_cost_usd), 0) as estimated_cost,
-                       COUNT(*) as sessions,
-                       SUM(COALESCE(api_call_count, 0)) as api_calls
-                FROM sessions WHERE started_at > ? AND started_at < ? AND model IS NOT NULL
-                GROUP BY model ORDER BY SUM(input_tokens) + SUM(output_tokens) DESC
-            """, (cutoff, cutoff_end))
-        else:
-            cur2 = db._conn.execute("""
-                SELECT model,
-                       SUM(input_tokens) as input_tokens,
-                       SUM(output_tokens) as output_tokens,
-                       COALESCE(SUM(estimated_cost_usd), 0) as estimated_cost,
-                       COUNT(*) as sessions,
-                       SUM(COALESCE(api_call_count, 0)) as api_calls
-                FROM sessions WHERE started_at > ? AND model IS NOT NULL
-                GROUP BY model ORDER BY SUM(input_tokens) + SUM(output_tokens) DESC
-            """, (cutoff,))
+        cur2 = db._conn.execute("""
+            SELECT model,
+                   SUM(input_tokens) as input_tokens,
+                   SUM(output_tokens) as output_tokens,
+                   COALESCE(SUM(estimated_cost_usd), 0) as estimated_cost,
+                   COUNT(*) as sessions,
+                   SUM(COALESCE(api_call_count, 0)) as api_calls
+            FROM sessions WHERE started_at > ? AND model IS NOT NULL
+            GROUP BY model ORDER BY SUM(input_tokens) + SUM(output_tokens) DESC
+        """, (cutoff,))
         by_model = [dict(r) for r in cur2.fetchall()]
 
-        if cutoff_end:
-            cur3 = db._conn.execute("""
-                SELECT SUM(input_tokens) as total_input,
-                       SUM(output_tokens) as total_output,
-                       SUM(cache_read_tokens) as total_cache_read,
-                       SUM(reasoning_tokens) as total_reasoning,
-                       COALESCE(SUM(estimated_cost_usd), 0) as total_estimated_cost,
-                   COALESCE(SUM(actual_cost_usd), 0) as total_actual_cost,
-                   COUNT(*) as total_sessions,
-                   SUM(COALESCE(api_call_count, 0)) as total_api_calls
-            FROM sessions WHERE started_at > ? AND started_at < ?
-        """, (cutoff, cutoff_end))
-        else:
-            cur3 = db._conn.execute("""
-                SELECT SUM(input_tokens) as total_input,
-                       SUM(output_tokens) as total_output,
-                       SUM(cache_read_tokens) as total_cache_read,
-                       SUM(reasoning_tokens) as total_reasoning,
-                       COALESCE(SUM(estimated_cost_usd), 0) as total_estimated_cost,
+        cur3 = db._conn.execute("""
+            SELECT SUM(input_tokens) as total_input,
+                   SUM(output_tokens) as total_output,
+                   SUM(cache_read_tokens) as total_cache_read,
+                   SUM(reasoning_tokens) as total_reasoning,
+                   COALESCE(SUM(estimated_cost_usd), 0) as total_estimated_cost,
                    COALESCE(SUM(actual_cost_usd), 0) as total_actual_cost,
                    COUNT(*) as total_sessions,
                    SUM(COALESCE(api_call_count, 0)) as total_api_calls

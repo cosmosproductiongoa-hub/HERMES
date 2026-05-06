@@ -71,42 +71,12 @@ export const api = {
     if (params.component && params.component !== "all") qs.set("component", params.component);
     return fetchJSON<LogsResponse>(`/api/logs?${qs.toString()}`);
   },
-  getAnalytics: (params: { days?: number; from_date?: string; to_date?: string }) => {
-    const qs = new URLSearchParams();
-    if (params.from_date && params.to_date) {
-      qs.set("from_date", params.from_date);
-      qs.set("to_date", params.to_date);
-    } else if (params.days) {
-      qs.set("days", String(params.days));
-    } else {
-      qs.set("days", "30");
-    }
-    return fetchJSON<AnalyticsResponse>(`/api/analytics/usage?${qs.toString()}`);
-  },
-  getModelsAnalytics: (params: { days?: number; from_date?: string; to_date?: string }) => {
-    const qs = new URLSearchParams();
-    if (params.from_date && params.to_date) {
-      qs.set("from_date", params.from_date);
-      qs.set("to_date", params.to_date);
-    } else if (params.days) {
-      qs.set("days", String(params.days));
-    } else {
-      qs.set("days", "30");
-    }
-    return fetchJSON<ModelsAnalyticsResponse>(`/api/analytics/models?${qs.toString()}`);
-  },
-  getSkillActivity: (params: { days?: number; from_date?: string; to_date?: string }) => {
-    const qs = new URLSearchParams();
-    if (params.from_date && params.to_date) {
-      qs.set("from_date", params.from_date);
-      qs.set("to_date", params.to_date);
-    } else if (params.days) {
-      qs.set("days", String(params.days));
-    } else {
-      qs.set("days", "30");
-    }
-    return fetchJSON<SkillActivityResponse>(`/api/analytics/skill-activity?${qs.toString()}`);
-  },
+  getAnalytics: (days: number) =>
+    fetchJSON<AnalyticsResponse>(`/api/analytics/usage?days=${days}`),
+  getModelsAnalytics: (days: number) =>
+    fetchJSON<ModelsAnalyticsResponse>(`/api/analytics/models?days=${days}`),
+  getSkillActivity: (days: number) =>
+    fetchJSON<SkillActivityResponse>(`/api/analytics/skill-activity?days=${days}`),
   autoCleanupSkills: (days: number, dryRun: boolean) =>
     fetchJSON<{ action: string; count: number; disabled?: string[]; would_disable?: string[] }>(
       `/api/analytics/skill-activity/auto-cleanup?days=${days}&dry_run=${dryRun}`,
