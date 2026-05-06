@@ -653,7 +653,7 @@ export default function ModelsPage() {
     setLoading(true);
     setError(null);
     Promise.all([
-      api.getModelsAnalytics(days),
+      api.getModelsAnalytics({ days }),
       api.getAuxiliaryModels().catch(() => null),
     ])
       .then(([models, auxData]) => {
